@@ -1,0 +1,94 @@
+{
+  "createdAt": "2026-11-30T07:51:09.580Z",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "darwin",
+    "arch": "arm64",
+    "pnpm": "11.25.0",
+    "electron": "37.10.3",
+    "electronBuilder": "26.15.3"
+  },
+  "package": {
+    "name": "fusheng-koi-pond",
+    "version": "4.4.0",
+    "main": "electron/main.cjs",
+    "bundleVersion": "4.4.0",
+    "buildVersion": "4.4.0",
+    "executableArchitecture": "arm64"
+  },
+  "tests": {
+    "fullNodeSuite": {
+      "tests": 682,
+      "pass": 682,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "desktopPolicy": {
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  },
+  "build": {
+    "frozenLockfileInstall": true,
+    "vite": true,
+    "nativeRebuiltThisPass": true,
+    "desktopPackage": true,
+    "signing": "ad-hoc",
+    "codeSignStrictDeepVerified": true,
+    "nativeCodeSignVerified": true,
+    "notarized": false,
+    "viteWarning": "Existing JavaScript chunks exceed 500 kB after minification."
+  },
+  "archive": {
+    "filename": "yutang-v4.4-mac-arm64.zip",
+    "bytes": 319271197,
+    "sha256": "4f0fbbfe8632f70e183d2b826d587d1b3d80f1ba58a4824b6ce76a8ec7862e3d"
+  },
+  "runtimeAssets": {
+    "distFiles": 287,
+    "tankAssets": 61,
+    "asarSHA256": "6e7dc52d28c384edaf35004f2d79d76f6c283c4cb29a1449773014d2b7044008"
+  },
+  "nativeUISmoke": {
+    "isolatedProfile": true,
+    "identicalAsarQACopy": true,
+    "themesLoaded": [
+      "pond",
+      "coast",
+      "cats",
+      "caiyuan",
+      "muyu",
+      "tank"
+    ],
+    "fishCreation": {
+      "before": 5,
+      "after": 6,
+      "name": "小沐验证"
+    },
+    "sceneryCounts": [
+      19,
+      20,
+      21,
+      20
+    ],
+    "restartPreservedFish": true,
+    "screenshotFiles": [
+      "qa-tank-scene.png",
+      "qa-restart-album.png"
+    ]
+  },
+  "notRun": [
+    "full original-theme gameplay regression",
+    "full breeding cycle in native UI",
+    "all brush/template/preset combinations",
+    "desktop 4K/5K endurance",
+    "audio listening",
+    "Windows/Linux native"
+  ]
+}

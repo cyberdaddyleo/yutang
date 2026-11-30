@@ -3,7 +3,7 @@ const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const smooth=(a,b,n)=>{const t=clamp((n-a)/(b-a));return t*t*(3-2*t);};
 const make=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
 const path=points=>{const p=new Path2D();points.forEach((q,i)=>i?p.lineTo(q.x,q.y):p.moveTo(q.x,q.y));p.closePath();return p;};
-const FIELD_W=400,FIELD_H=225,PIXEL=W/FIELD_W;
+export const FIELD_W=400,FIELD_H=225,PIXEL=W/FIELD_W;
 export function surfaceDisplacement(y,time,reducedMotion=false){
   if(reducedMotion)return 0;
   // Two travelling swells, not a loop that translates the whole painting.
@@ -42,7 +42,7 @@ export function fillCoastOpticalPixels(data,texture,mask,inside,peak,peakDistanc
 // A small cached distance field gives the shoreline a continuous optical depth.
 // It is independent of output resolution; the final exact geometry clip stays
 // at native canvas resolution. No full-screen blur/filter runs in a frame.
-function distanceToMask(mask,inside){
+export function distanceToMask(mask,inside){
   const d=new Float32Array(mask.length),far=FIELD_W+FIELD_H;
   for(let i=0;i<d.length;i++)d[i]=!!mask[i]===inside?far:0;
   const diag=Math.SQRT2;

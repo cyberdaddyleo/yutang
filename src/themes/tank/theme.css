@@ -1,0 +1,136 @@
+/* 画鱼缸 · the shared glass panels, dock and type stay as they are; only what the tank adds lives here. */
+.theme-tank{background:#0d3440}.theme-tank>.pond-background,.theme-tank>.scene-light,.theme-tank>.edge-shade{display:none}
+.tank-stage,.tank-canvas{position:absolute;inset:0;width:100%;height:100%}.tank-stage{z-index:2}.tank-canvas{touch-action:none;outline:none}
+.theme-tank .brand{filter:drop-shadow(0 2px 8px #062a33)}.theme-tank .brand-symbol{transform:none}.theme-tank .poem{text-shadow:0 2px 12px #05242c}
+.theme-tank .scene-status{background:#164b40c2;border:1px solid #e4f1d82e;padding:10px 13px;border-radius:14px;font-size:13px;letter-spacing:1px;left:21px;bottom:26px}.theme-tank .scene-status p{margin-bottom:5px}.theme-tank .scene-status>span{font-size:11px}
+.theme-tank .feed-hint{width:fit-content;margin:0 auto 12px;padding:6px 16px;border-radius:999px;background:#0b3a3ab3;border:1px solid #e4f1d81f;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:13px;letter-spacing:1px;text-shadow:none}.theme-tank .dock button{width:74px}.theme-tank .dock button span{font-size:13px;letter-spacing:1px}
+.theme-tank .dock .dock-count{position:static;display:inline-block;margin-left:5px;padding:0 4px;vertical-align:1px}
+
+/* panels */
+.tank-panel{font-size:13px;line-height:1.75}
+.tank-eyebrow{font-size:12px;letter-spacing:1px;color:var(--muted);margin:18px 0 10px}
+.tank-buttons{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:14px 0 4px}.tank-buttons .text-button{min-height:36px}.tank-panel .primary-button{padding:12px 17px;font-size:13px;gap:9px}
+.tank-danger{color:#ffc9b8}
+.tank-swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.tank-swatches>button{display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:8px 8px 10px}
+.tank-swatches i{display:block;height:44px;border-radius:8px;margin-bottom:6px;border:1px solid #ffffff1c}
+.tank-swatches strong{font:15px var(--serif)}.tank-swatches small{font-size:10px;line-height:1.5;color:var(--muted)}
+.tank-swatches>button[aria-pressed=true],.tank-choices>button[aria-pressed=true],.tank-eyes>button[aria-pressed=true],.tank-tempers>button[aria-pressed=true],.tank-tool-row>button[aria-pressed=true],.tank-templates button[aria-pressed=true]{background:#dcebc629;border-color:#dcf2c987}
+.sand-white{background:radial-gradient(#fff 1px,transparent 1.4px) 0 0/5px 5px,linear-gradient(#e9e6dc,#cfcabb)}
+.sand-gold{background:radial-gradient(#f5e0a8 1px,transparent 1.4px) 0 0/5px 5px,linear-gradient(#d9b56c,#a8823f)}
+.sand-pebble{background:radial-gradient(circle at 30% 30%,#eee 0 3px,transparent 3.5px) 0 0/13px 11px,radial-gradient(circle at 70% 70%,#8d6a4c 0 3px,transparent 3.5px) 0 0/13px 11px,linear-gradient(#6e6b63,#48463f)}
+.sand-dark{background:radial-gradient(#565a60 1px,transparent 1.4px) 0 0/5px 5px,linear-gradient(#22252a,#111316)}
+.tank-choices{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.tank-choices>button{flex:1 1 27%;display:flex;justify-content:center;align-items:center;gap:6px;min-height:42px;padding:9px 8px;border:1px solid var(--line);border-radius:11px;font-size:12px;line-height:1.4}
+
+/* fish album */
+.tank-album-head{display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:4px;color:var(--muted);font-size:12px}
+.tank-fish-list{max-height:min(54dvh,470px);overflow:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#d6efd24d transparent}
+.tank-fish-row{border-bottom:1px solid var(--line)}
+.tank-fish-head{display:flex;width:100%;align-items:center;gap:16px;text-align:left;padding:9px 6px;border-radius:10px}
+.tank-fish-thumb{flex:none;display:grid;place-items:center;width:112px;height:66px;border-radius:10px;background:linear-gradient(#2b7f8c,#103e4c)}
+.tank-fish-thumb img{max-width:92px;max-height:54px;transform:scaleX(-1);filter:drop-shadow(0 3px 3px #0004)}
+.tank-fish-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tank-fish-info strong{font:17px var(--serif);display:flex;align-items:center;gap:7px}.tank-fish-info strong svg{color:#f3a9b8}
+.tank-fish-info small{font-size:11px;color:var(--muted);line-height:1.6}
+.tank-fish-detail{padding:2px 6px 14px 134px}.tank-fish-detail .brush-control{margin:12px 0}
+.tank-name{display:block;font-size:11px;color:var(--muted);margin:6px 0 4px}
+.tank-name>span{display:flex;gap:6px;align-items:center;margin-top:7px}
+.tank-name input{flex:1;background:#173f3345;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:15px var(--serif);letter-spacing:1px;color:inherit}
+
+/* the bar over the tank while arranging */
+.tank-selection{position:absolute;left:50%;top:92px;transform:translateX(-50%);z-index:5;display:flex;gap:6px;align-items:center;max-width:94vw;padding:7px 10px 7px 18px;border:1px solid #e9e8c959;background:#174c43ee;border-radius:30px;font-size:12px;box-shadow:0 5px 20px #06222a55}
+.native-app .tank-selection{top:108px}
+.tank-selection>span{white-space:nowrap;font-family:var(--serif);font-size:14px;letter-spacing:1px;margin-right:8px}
+.tank-selection button{display:flex;align-items:center;gap:5px;min-height:32px;min-width:32px;justify-content:center;padding:0 8px;border-radius:16px;white-space:nowrap}
+.tank-selection>i{width:1px;height:18px;background:var(--line);margin:0 4px}
+.tank-selection .tank-done{background:#d6e6bd;color:#294d3b;padding:0 14px}.tank-selection .tank-done:hover{background:#e5efcf}
+
+/* studio */
+.panel.wide:has(.tank-studio){width:1060px}
+.panel.wide:has(.tank-studio) .panel-header{margin-bottom:12px}
+.tank-steps{display:flex;gap:26px;list-style:none;margin:0 0 14px;padding:0 0 10px;border-bottom:1px solid var(--line);font:14px var(--serif);letter-spacing:2px;color:#a9c4b8}
+.tank-steps .current{color:#f4f1d2}.tank-steps .current:after{content:'';display:block;height:2px;margin-top:9px;margin-bottom:-11px;background:#d7e5bd}
+.tank-studio-main{display:grid;grid-template-columns:172px minmax(0,1fr) 262px;gap:18px;align-items:start}
+.step-eye .tank-studio-main{grid-template-columns:minmax(0,1fr) 300px}
+.tank-templates>div{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.tank-templates button[aria-pressed]{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid var(--line);border-radius:9px;padding:5px 2px 4px;font-size:10px;letter-spacing:.5px}
+.tank-templates>div svg{width:100%;aspect-ratio:3/2}.tank-templates>div path,.tank-guide path{fill:none;stroke:#e6f3dc;stroke-width:22;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.tank-templates .tank-eyebrow{margin-top:0}
+.tank-board-wrap{min-width:0}
+.tank-board{position:relative;aspect-ratio:3/2;border:1px solid #d5e5c63d;border-radius:14px;overflow:hidden;cursor:crosshair;touch-action:none;background:linear-gradient(#2b7f8c,#134856)}
+.tank-board.ground-paper{background:#e9dfc6 radial-gradient(#0000 60%,#b9a88233)}
+.tank-board.dotting{cursor:pointer}
+.tank-board canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tank-brush-ring{position:absolute;left:0;top:0;border:1px solid #ffffffd9;border-radius:50%;box-shadow:0 0 0 1px #0006;pointer-events:none}
+.tank-guide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.tank-guide path{stroke-width:3;stroke-dasharray:9 9;opacity:.4}
+.ground-paper .tank-guide path{stroke:#4a4034}
+.tank-board-note{position:absolute;left:0;right:0;bottom:9px;text-align:center;font-size:11px;letter-spacing:2px;color:#e3f3e1a8;pointer-events:none}.ground-paper .tank-board-note{color:#5a503fb0}
+.tank-preview{display:block;width:100%;height:92px;margin-top:10px;border-radius:12px;border:1px solid #d5e5c62e}
+.tank-tool-row{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.tank-tool-row>button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 0 7px;border:1px solid var(--line);border-radius:10px;font-size:11px}
+.tank-pigments{display:grid;grid-template-columns:repeat(9,1fr);gap:7px;align-items:center}
+.tank-pigments>button{aspect-ratio:1;border-radius:50%;border:1px solid #ffffff38;padding:0}
+.tank-pigments>button[aria-pressed=true]{outline:1.5px solid #f3f7dd;outline-offset:3px}
+.tank-pigments .custom-color{width:100%;height:auto;aspect-ratio:1}
+.tank-tools .brush-control{margin:14px 0 0;gap:10px;white-space:nowrap}.tank-tools .brush-control input{min-width:40px}.tank-tools .brush-control>span{min-width:34px;text-align:right}
+.tank-actions{display:flex;align-items:center;gap:2px;margin-top:12px}
+.tank-ground{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:16px;overflow:hidden}.tank-ground button{font-size:11px;padding:6px 10px}.tank-ground button[aria-pressed=true]{background:#dcebc633}
+.tank-hint{min-height:42px;margin:10px 0 12px}
+.tank-tools>.primary-button{width:100%;justify-content:center;gap:10px}
+.tank-eyes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tank-eyes>button{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid var(--line);border-radius:10px;padding:5px 0 7px;font-size:11px}.tank-eyes canvas{width:38px;height:38px;background:#e9dfc6;border-radius:50%;margin-bottom:5px}
+.tank-facing{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin:8px 0 2px}
+.tank-tempers{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.tank-tempers>button{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:10px;padding:8px 6px;text-align:center}.tank-tempers strong{font:15px var(--serif)}.tank-tempers small{font-size:9.5px;line-height:1.4;color:var(--muted)}
+.tank-finish .tank-eyebrow{margin:12px 0 8px}.tank-finish .tank-eyebrow:first-child{margin-top:0}
+.tank-finish-buttons{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tank-back{margin-top:10px}
+
+@media(max-width:1000px){.tank-studio-main,.step-eye .tank-studio-main{grid-template-columns:minmax(0,1fr)}.tank-templates>div{grid-template-columns:repeat(9,minmax(54px,1fr));overflow:auto}.tank-catalog{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.theme-tank .dock button{width:48px;min-width:48px}.theme-tank .dock button span{font-size:11px}.theme-tank .dock{height:77px;padding:7px;max-width:96vw}.theme-tank .feed-hint{font-size:10px;letter-spacing:0;max-width:90vw;white-space:normal;text-align:center}
+ .tank-swatches{grid-template-columns:repeat(2,minmax(0,1fr))}.tank-fish-detail{padding-left:6px}.tank-fish-thumb{width:84px;height:54px}.tank-selection{top:146px;flex-wrap:wrap;justify-content:center;border-radius:18px}.tank-pigments{grid-template-columns:repeat(9,1fr);gap:5px}}
+@media(max-height:820px) and (min-width:1001px){.tank-preview{height:70px}.tank-board{max-height:calc(100dvh - 330px);margin:auto}}
+
+/* ---- the scenery shelf, docked at the bottom while arranging */
+.tank-shelf{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:5;width:min(1000px,calc(100vw - 520px));min-width:min(640px,calc(100vw - 24px));padding:9px 12px 11px;border:1px solid #e7fff07a;border-radius:24px;background:#124f49d9;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 36px #06222a55;transition:opacity .2s,transform .25s}
+.tank-shelf.carrying{opacity:.16;pointer-events:none}
+.tank-shelf>header{display:flex;align-items:center;gap:10px;min-height:34px}
+.tank-shelf-tabs{display:flex;gap:2px;padding:3px;border-radius:18px;background:#0a2f2b66}
+.tank-shelf-tabs>button{min-height:28px;padding:0 13px;border-radius:14px;font:14px var(--serif);letter-spacing:1px;color:#d8ead9cc}
+.tank-shelf-tabs>button[aria-selected=true],.tank-shelf-tabs>button[aria-selected=true]:hover:not(:disabled){background:#d6e6bd;color:#294d3b}
+.tank-shelf-tabs>button:hover:not([aria-selected=true]){background:#ffffff14}
+.tank-shelf-note{margin-left:auto;font-size:11.5px;letter-spacing:.5px;color:#d8ead9b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tank-shelf-fold{display:grid;place-items:center;width:30px;height:30px;border-radius:15px;color:#e4f1d8}.tank-shelf-fold:hover{background:#ffffff14}
+.tank-shelf-row{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:9px 2px 2px;scrollbar-width:thin;scrollbar-color:#d6efd24d transparent;touch-action:pan-x;overscroll-behavior-x:contain}
+.tank-piece{flex:0 0 auto;width:92px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px 6px;border:1px solid #e4f1d81f;border-radius:14px;background:linear-gradient(#1f6a74aa,#0d3a46cc);cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-x;transition:transform .12s,background .15s}
+.tank-shelf .tank-piece:hover:not(:disabled){background:linear-gradient(#2a8590bb,#11485acc);transform:translateY(-2px)}
+.tank-piece:active:not(:disabled){cursor:grabbing}
+.tank-piece:disabled{opacity:.4;cursor:not-allowed}
+.tank-piece img,.tank-piece canvas{width:80px;height:58px;object-fit:contain;filter:drop-shadow(0 3px 3px #0004);pointer-events:none}
+.tank-piece>span{font:13px var(--serif);letter-spacing:1px;white-space:nowrap}
+.tank-piece.wide{width:138px;cursor:pointer}.tank-piece.wide img{width:126px;height:70px;object-fit:cover;border-radius:8px}
+.tank-piece-clear{justify-content:center;color:#d8ead9cc}.tank-piece-clear svg{margin:18px 0 10px}
+.tank-shelf-group{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-right:1px solid #e4f1d81f}.tank-shelf-group:last-child{border-right:0}
+.tank-shelf-group>small{writing-mode:vertical-rl;font:12px var(--serif);letter-spacing:3px;color:#d8ead9a0;padding:0 2px}
+.tank-chip{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:62px;padding:7px 6px;border:1px solid #e4f1d81f;border-radius:12px;font:13px var(--serif);white-space:nowrap}
+.tank-chip i{display:block;width:44px;height:34px;border-radius:8px;border:1px solid #ffffff22}
+.tank-chip[aria-pressed=true]{border-color:#d6e6bd;background:#d6e6bd22}
+.tank-shelf-group:last-child .tank-chip{min-height:72px;justify-content:center}
+.tank-arranging .poem,.tank-arranging .scene-status{opacity:0;pointer-events:none;transition:opacity .25s}
+@media(max-width:900px){.tank-shelf{width:calc(100vw - 24px);bottom:12px}.tank-shelf-note{display:none}}
+
+/* ---- ready-made fish, random fish, one-click colour */
+.tank-seg{display:flex;gap:2px;padding:3px;border-radius:16px;background:#0a2f2b66;margin-bottom:10px}
+.tank-seg>button{flex:1;min-height:28px;border-radius:13px;font:14px var(--serif);letter-spacing:2px;color:#d8ead9cc}
+.tank-seg>button[aria-selected=true],.tank-seg>button[aria-selected=true]:hover:not(:disabled){background:#d6e6bd;color:#294d3b}
+.tank-templates .tank-random{display:flex;flex-direction:row;letter-spacing:1px;align-items:center;justify-content:center;gap:7px;width:100%;min-height:40px;margin-bottom:8px;border:1px dashed #dcf2c987;border-radius:12px;font:15px var(--serif)}
+.tank-templates .tank-random[aria-pressed=true]{background:#dcebc629}
+.tank-ready{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:330px;overflow:auto;padding-right:2px;scrollbar-width:thin;scrollbar-color:#d6efd24d transparent}
+.tank-ready>button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 3px 4px;border:1px solid var(--line);border-radius:10px;font-size:11px;letter-spacing:.5px;background:linear-gradient(#2b7f8c55,#0f3a4855)}
+.tank-ready>button[aria-pressed=true]{background:#dcebc629;border-color:#dcf2c987}
+.tank-ready img{width:100%;aspect-ratio:3/2;object-fit:contain;filter:drop-shadow(0 2px 2px #0004)}
+.tank-templates .inline-note{font-size:11px;line-height:1.6;margin:8px 0 0}
+.tank-magic{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:42px;margin:12px 0 2px;border:1px solid #dcf2c987;border-radius:14px;background:#dcebc61f;font:15px var(--serif);letter-spacing:1px}
+.tank-magic:hover:not(:disabled){background:#dcebc633}.tank-magic:disabled{opacity:.45}
+.tank-board.busy{cursor:progress}

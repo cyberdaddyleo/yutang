@@ -1,6 +1,7 @@
 import {renderCatAppearance,drawStroke,validateAppearance} from './appearance.js';
 import {normalizeCustomization} from './customization.js';
 import {CAT_ACTION_ATLASES} from './actions-manifest.js';
+import {CAT_WALK_CYCLES} from './walk-manifest.js';
 import {rigVertexWeights,rigControls,applyRigWeights} from './continuous-rig.js';
 import {drawPaintedGait} from './painted-gait.js';
 
@@ -8,6 +9,73 @@ export const CAT_ACTION_CLIPS=Object.freeze({walkToward:[0,1,2,3],walkAway:[4,5,
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const smooth=v=>{const t=clamp(v,0,1);return t*t*(3-2*t)};
 export const GAIT_STRIDE_RATIO=.22;
+// ---- painted walk (v6) ------------------------------------------------------
+/** World distance (in scene widths) covered by one full painted walk cycle of this cat. */
+export function walkCycleDistance(walkSet,away,preset,customization){
+  const cycle=(away?walkSet?.cycle?.away:walkSet?.cycle?.toward)||.25,reference=walkSet?.referenceWidth||.8;
+  return Math.max(.004,cycle/reference*(preset?.scale||.068)*normalizeCustomization(customization).size);
+}
+/**
+ * Gait phase per cat. It advances only with ground actually covered (or with
+ * progress across a step), so a planted paw stays where it was put down and
+ * the legs stop the moment the cat does.
+ */
+export class CatGait {
+  constructor(){this.cats=new Map()}
+  advance(id,distance,cycle,crossing=null,crossingCycles=1){
+    let state=this.cats.get(id);if(!state){state={distance,phase:0,crossing:null};this.cats.set(id,state)}
+    let moved=distance-state.distance;
+    // A restored save or a re-homed cat must not spin the legs.
+    if(!(moved>0)||moved>cycle*3)moved=0;
+    let extra=0;
+    if(crossing!==null&&Number.isFinite(crossing)){if(state.crossing!==null&&crossing>state.crossing)extra=(crossing-state.crossing)*crossingCycles;state.crossing=crossing}
+    else state.crossing=null;
+    state.distance=distance;state.phase=(((state.phase+moved/cycle+extra)%1)+1)%1;
+    return state.phase;
+  }
+  phase(id){return this.cats.get(id)?.phase??0}
+  retain(ids){for(const key of this.cats.keys())if(!ids.has(key))this.cats.delete(key)}
+  clear(){this.cats.clear()}
+}
+/** Which painted walk frame to show for a gait phase. */
+export function walkFrameIndex(progress,count){const n=Math.max(1,count|0);return ((Math.floor(progress*n)%n)+n)%n;}
+/**
+ * Signed in-plane turn (radians) easing a painted body toward its real travel
+ * direction. `spriteHeading` is the painting's own heading in its local frame.
+ */
+export function travelYaw(heading,flip,spriteHeading,{gain=.5,limit=.22}={}){
+  if(!spriteHeading||!Number.isFinite(heading))return 0;
+  const tx=Math.cos(heading)*(flip<0?-1:1),ty=Math.sin(heading),[sx,sy]=spriteHeading;
+  return clamp(Math.atan2(sx*ty-sy*tx,sx*tx+sy*ty)*gain,-limit,limit);
+}
+/**
+ * Body attitude while crossing between surfaces, in the sprite's local frame
+ * (the painting faces left, so a positive rotation lifts the head).
+ * A step is walked, not flown: the front paws reach the new level first and
+ * the body follows through. Only the cat tree is a real gathered leap.
+ */
+export function traversePose(move,progress,{bodyLength=70,worldScale=1600}={}){
+  if(!move||move.style==='stride')return null;
+  const up=move.direction==='up'?1:-1,p=clamp(Number(progress)||0,0,1),q=smooth(p);
+  if(move.kind==='climb'||move.style==='climb'){
+    const t=clamp(Number(move.progress)||0,0,1);
+    if(move.phase==='crouch'){const k=smooth(t);return {rot:up*.06*k,sx:1+.035*k,sy:1-.09*k,leap:true,airborne:false}}
+    if(move.phase==='jump'){
+      // Launch with the head leading, level out over the top, reach down for the landing.
+      const s=Math.sin(Math.PI*t),lead=up>0?.36-.50*smooth(t):-.30+.40*smooth(t);
+      return {rot:lead*(.45+.55*s),sx:1-.03*s,sy:1+.07*s,leap:true,airborne:true};
+    }
+    const k=Math.sin(Math.PI*Math.min(1,t*1.25));return {rot:(up>0?-.04:.05)*k,sx:1+.04*k,sy:1-.085*k,leap:true,airborne:false};
+  }
+  const arc=Math.max(0,Number(move.arc)||0)*worldScale;
+  if(move.feature==='bed'){
+    // Over the woven rim: climb over it, then tip down into the basket (or out of it).
+    const A=Math.min(.34,Math.atan2(arc*2.2,bodyLength));
+    return {rot:A*Math.cos(Math.PI*q)*Math.sqrt(Math.sin(Math.PI*p)),sx:1,sy:1,leap:false,airborne:false};
+  }
+  const A=Math.min(.42,Math.atan2(arc*.9,bodyLength)),k=Math.sin(Math.PI*q);
+  return {rot:up*A*k,sx:1,sy:1-.02*k,leap:false,airborne:false};
+}
 const ORIGINAL_STYLE_ACTIONS=new Set(['rest','sleep','eat','groom','scratch']);
 // Keep the supplied portrait intact during locomotion. The experimental gait
 // cuts and warps its paws, and generated rear poses change the original design.
@@ -168,6 +236,44 @@ async function decodeAtlas(preset,spec){
   return {presetId:preset.id,version:spec.version||1,frames,referenceWidth:spec.referenceWidth||widths[4],sourceLayout:precise?'alpha-rects':'grid-fallback',status:'ready'};
 }
 export function getActionSpec(presetId){return CAT_ACTION_ATLASES[presetId]||null}
+export function getWalkSpec(presetId){return CAT_WALK_CYCLES[presetId]||null}
+const walkBases=new Map(),walkPainted=new Map();
+async function decodeWalk(preset,spec){
+  const img=await image(`${import.meta.env.BASE_URL}${spec.image}`),side=spec.side,count=spec.frames,every=spec.keyEvery||4;
+  const cell=Math.min(512,side),ratio=cell/side,atlasSpec=getActionSpec(preset.id),keyWidths=[],sets={toward:[],away:[]};
+  for(const [row,name] of [[0,'toward'],[1,'away']]){
+    for(let i=0;i<count;i++){
+      const surface=canvas(cell,cell),context=surface.getContext('2d',{willReadFrequently:true});
+      context.drawImage(img,i*side,row*side,side,side,0,0,cell,cell);
+      const pixels=context.getImageData(0,0,cell,cell),box=alphaBounds(pixels.data,cell,cell);
+      if(!box)throw new Error('猫咪步态图缺少透明轮廓');
+      const bounds=normalizedBounds(box,cell,cell),cropped=canvas(box.width,box.height);cropped.getContext('2d').drawImage(surface,box.x,box.y,box.width,box.height,0,0,box.width,box.height);
+      // Every frame is the breed's first authored pose of that direction with its legs stepping.
+      const key=(row?4:0)+Math.round(i/every)%4,parts=fittedPoseParts(key,bounds),src=atlasSpec?.sourceRects?.[key];
+      const sourceMapping=src?{x:(side-src[2])/2/side,y:(side-src[3]-3)/side,width:src[2]/side,height:src[3]/side}:{x:0,y:0,width:1,height:1};
+      if(i%every===0)keyWidths.push(bounds[2]);
+      sets[name].push({rigKey:{},index:key,walkIndex:i,walk:name,image:cropped,bounds,anchor:{...spec[name].anchor},parts,scale:1,protectedAreas:row?[]:ellipseForFace(parts,key),sourceMapping,cellWidth:cell,cellHeight:cell});
+    }
+  }
+  keyWidths.sort((a,b)=>a-b);
+  // `cycle`: ground covered by one full cycle, in cell widths; `heading`: where each painting faces.
+  return {presetId:preset.id,kind:'walk',referenceWidth:spec.referenceWidth||keyWidths[Math.floor(keyWidths.length/2)],toward:sets.toward,away:sets.away,
+    cycle:{toward:spec.toward.cycle,away:spec.away.cycle},heading:{toward:spec.toward.heading,away:spec.away.heading},status:'ready'};
+}
+/** Painted walk cycle for one cat, with the same paint and customization as its atlas. */
+export async function loadWalkCycle(preset,appearance,configuration={}){
+  const spec=getWalkSpec(preset.id);if(!spec)return null;
+  const key=`${preset.id}:${spec.image}:${JSON.stringify(appearance||{})}:${configuration.key||''}`;
+  if(walkPainted.has(key))return walkPainted.get(key);
+  const baseKey=`${preset.id}:${spec.image}`;if(!walkBases.has(baseKey)){const job=decodeWalk(preset,spec);walkBases.set(baseKey,job);job.catch(()=>walkBases.delete(baseKey))}
+  const job=walkBases.get(baseKey).then(async base=>{
+    const paint=async frames=>(await paintAtlas(preset,appearance,{frames})).frames;
+    let toward=await paint(base.toward),away=await paint(base.away);
+    if(typeof configuration.transformFrame==='function'){toward=await Promise.all(toward.map(f=>configuration.transformFrame(f,preset)));away=await Promise.all(away.map(f=>configuration.transformFrame(f,preset)))}
+    return {...base,toward,away};
+  });
+  walkPainted.set(key,job);while(walkPainted.size>12)walkPainted.delete(walkPainted.keys().next().value);job.catch(()=>walkPainted.delete(key));return job;
+}
 function baseAtlas(preset,spec){const key=`${preset.id}:${spec.image}:${spec.version||1}:${JSON.stringify(spec.sourceRects||[])}`;if(!baseAtlases.has(key)){const job=decodeAtlas(preset,spec);baseAtlases.set(key,job);job.catch(()=>baseAtlases.delete(key))}return baseAtlases.get(key)}
 async function paintAtlas(preset,appearance,atlas){
   if(!appearance?.strokes?.length)return atlas;

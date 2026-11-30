@@ -1,11 +1,11 @@
 import {feedingMouthWorld,foodContact,mouthInsideFood,FOOD_GEOMETRY} from './feeding.js';
-import {coverTransform,worldToScreen,screenToWorld,isWalkable,WALKABLE_POLYGONS,OBSTACLES} from './geometry.js';
+import {coverTransform,worldToScreen,screenToWorld,isWalkable,WALKABLE_POLYGONS,OBSTACLES,distance} from './geometry.js';
 import {getPreset,CAT_BACKGROUNDS} from './catalog.js';
 import {renderCustomizedCat,customizationRenderKey,customizeActionFrame} from './morphology.js';
 import {normalizeCustomization} from './customization.js';
 import {drawSeasonEffects,drawCourtyardFireflies} from './season-effects.js';
 import {courtyardBackground} from './background.js';
-import {CatAnimationState,loadActionAtlas,getActionSpec,originalStyleAtlas,drawActionFrame,poseLayers,drawBlendedPoses} from './animation.js';
+import {CatAnimationState,loadActionAtlas,getActionSpec,originalStyleAtlas,drawActionFrame,poseLayers,drawBlendedPoses,loadWalkCycle,getWalkSpec,walkCycleDistance,walkFrameIndex,traversePose,travelYaw,CatGait} from './animation.js';
 import {courtyardLight,contactShadow,groundedBodyShadow} from './lighting.js';
 import {buildCanopyOcclusion} from './canopy.js';
 import {mergeWindowRects} from './canopy-windows.js';
@@ -21,7 +21,7 @@ export class CatRenderer {
  constructor(canvas,background,onLoad=()=>{}){
   this.canvas=canvas;this.bgCanvas=background;this.ctx=canvas.getContext('2d');this.bg=background.getContext('2d',{alpha:false});this.onLoad=onLoad;
   this.cover=coverTransform(1,1);this.scale=1;this.skins=new Map();this.bounds=new Map();this.dead=false;this.background=null;this.backgroundKey='';this.backgroundGeneration=0;this.pointer=null;
-  this.animation=new CatAnimationState();this.drawnActions=new Map();this.shadow=document.createElement('canvas');this.shadow.width=192;this.shadow.height=80;const sc=this.shadow.getContext('2d'),g=sc.createRadialGradient(96,96,4,96,96,90);g.addColorStop(0,'#28312275');g.addColorStop(.55,'#28312235');g.addColorStop(1,'#28312200');sc.fillStyle=g;sc.scale(1,80/192);sc.fillRect(0,0,192,192);
+  this.animation=new CatAnimationState();this.gait=new CatGait();this.drawnActions=new Map();this.shadow=document.createElement('canvas');this.shadow.width=192;this.shadow.height=80;const sc=this.shadow.getContext('2d'),g=sc.createRadialGradient(96,96,4,96,96,90);g.addColorStop(0,'#28312275');g.addColorStop(.55,'#28312235');g.addColorStop(1,'#28312200');sc.fillStyle=g;sc.scale(1,80/192);sc.fillRect(0,0,192,192);
   this.particles=Array.from({length:18},(_,i)=>({x:((i*71)%97)/100,y:((i*37)%99)/100,phase:i*2.399,speed:.009+(i%4)*.002}));
   this.nightMix=0;this.lightingAt=0;this.litSprites=new WeakMap();this.propSprites=new Map();this.poseBuffers={};this.catBuffers=new Map();this.catLightBuffer=document.createElement('canvas');
   this.pilotEnabled=cat3DPilotEnabled(globalThis.location?.search||'');this.pilot=null;this.pilotError=null;
@@ -54,12 +54,14 @@ export class CatRenderer {
   const preset=getPreset(cat.presetId);if(!preset)return null;
   const customKey=customizationRenderKey(cat.customization);let entry=this.skins.get(cat.id);
   if(!entry||entry.presetId!==cat.presetId||entry.appearance!==cat.appearance||entry.customKey!==customKey){
-   entry={presetId:cat.presetId,appearance:cat.appearance,customKey,image:null,atlas:null,actionStatus:getActionSpec(cat.presetId)?'loading':'missing'};
+   entry={presetId:cat.presetId,appearance:cat.appearance,customKey,image:null,atlas:null,walk:null,actionStatus:getActionSpec(cat.presetId)?'loading':'missing',walkStatus:getWalkSpec(cat.presetId)?'loading':'missing'};
    this.skins.set(cat.id,entry);
    // The cache key and delayed frame transform must describe the same design.
    // Editing replaces cat.customization while the shared atlas may still load.
    const customization=normalizeCustomization(cat.customization);
    renderCustomizedCat(preset,cat.appearance,customization,{size:768}).then(image=>{if(this.dead||this.skins.get(cat.id)!==entry)return;entry.image=image;this.onLoad()}).catch(()=>{if(this.dead||this.skins.get(cat.id)!==entry)return;entry.error=true;this.onLoad('猫咪外观暂未载入，请重新打开主题。')});
+   // Painted walk cycle: real stepping legs instead of a gliding portrait.
+   if(getWalkSpec(cat.presetId))loadWalkCycle(preset,cat.appearance,{key:customKey,transformFrame:frame=>customizeActionFrame(frame,preset,customization)}).then(walk=>{if(this.dead||this.skins.get(cat.id)!==entry)return;entry.walk=walk;entry.walkStatus=walk?'ready':'missing';this.onLoad()}).catch(()=>{if(this.dead||this.skins.get(cat.id)!==entry)return;entry.walkStatus='failed'});
    if(getActionSpec(cat.presetId))loadActionAtlas(preset,cat.appearance,{key:customKey,transformFrame:frame=>customizeActionFrame(frame,preset,customization)}).then(atlas=>{if(this.dead||this.skins.get(cat.id)!==entry)return;entry.atlas=atlas;entry.actionStatus=atlas?'ready':'missing';this.onLoad()}).catch(()=>{if(this.dead||this.skins.get(cat.id)!==entry)return;entry.actionStatus='failed';this.onLoad(`${preset.name}的动作图片未载入，请重新打开主题。`)});
   }
   return entry.image;
@@ -80,7 +82,7 @@ export class CatRenderer {
   const now=performance.now()/1000,lightDt=this.lightingAt?Math.min(.06,now-this.lightingAt):1;this.lightingAt=now;this.nightMix+=((environment.time==='night'?1:0)-this.nightMix)*Math.min(1,lightDt*3);
   if(this.season!==environment.season||this.timeOfDay!==environment.time){this.season=environment.season;this.timeOfDay=environment.time;this.loadBackground()}
   if(this.previousBackground)this.drawBackground();
-  const active=game.cats.filter(cat=>cat.active);const ids=new Set(active.map(cat=>cat.id));this.animation.retain(ids);for(const id of this.skins.keys())if(!ids.has(id))this.skins.delete(id);for(const id of this.drawnActions.keys())if(!ids.has(id))this.drawnActions.delete(id);for(const id of this.catBuffers.keys())if(!ids.has(id))this.catBuffers.delete(id);
+  const active=game.cats.filter(cat=>cat.active);const ids=new Set(active.map(cat=>cat.id));this.animation.retain(ids);this.gait.retain(ids);for(const id of this.skins.keys())if(!ids.has(id))this.skins.delete(id);for(const id of this.drawnActions.keys())if(!ids.has(id))this.drawnActions.delete(id);for(const id of this.catBuffers.keys())if(!ids.has(id))this.catBuffers.delete(id);
   this.pilot?.select(active);
   if(this.pilot?.state==='ready'){
    try{this.pilot.prepareBatch(active.map(cat=>{
@@ -137,6 +139,27 @@ export class CatRenderer {
   const w=this.cover.drawWidth*(preset.scale||.068)*perspective*normalizeCustomization(cat.customization).size,h=w*skin.height/skin.width;
   const quiet=options.reducedMotion||options.quality==='low',sample=this.animation.sample(cat,preset,time,quiet),entry=this.skins.get(cat.id),atlas=originalStyleAtlas(sample,entry?.atlas);
   const resting=['sleep','rest'].includes(sample.action),jump=traversalLift(cat,this.cover.drawWidth);
+  // Walking (and stepping/hopping/leaping between surfaces) uses the painted
+  // walk cycle. Frames advance with distance travelled; they hold in the air.
+  const act=sample.renderAction??sample.action,leaping=!!cat.traverse&&cat.traverse.style!=='stride',walkish=a=>a==='walkToward'||a==='walkAway';
+  // Mid-route (including the instant after a landing) the cat keeps its
+  // stepping body; the portrait is only for standing still.
+  const enRoute=['walk','approach'].includes(cat.state)&&cat.path?.length>0&&['idle','pounce'].includes(sample.action);
+  const walkSet=entry?.walk,walkMode=!!walkSet&&(walkish(sample.action)||walkish(act)&&!['sleep','rest','eat','groom','scratch'].includes(sample.action)||leaping||enRoute);
+  const walkAway=walkMode&&(walkish(sample.action)?sample.action==='walkAway':Math.sin(cat.heading||0)<-.2);
+  const walkFrames=walkMode?(walkAway?walkSet.away:walkSet.toward):null;
+  // Legs follow the ground actually covered; across a step they keep stepping.
+  const crossing=leaping&&cat.traverse.kind==='surface'?presentation.progress??null:null,climbing=leaping&&cat.traverse.kind!=='surface';
+  let gaitPhase=this.gait.phase(cat.id);
+  if(walkFrames){
+   const cycle=walkCycleDistance(walkSet,walkAway,preset,cat.customization)*perspective;
+   const steps=crossing===null?1:Math.min(1.5,Math.max(.75,distance(cat.traverse.from,cat.traverse.to)/cycle));
+   gaitPhase=this.gait.advance(cat.id,cat.strideDistance||0,cycle,crossing,steps);
+  }
+  // In the air of a real leap the reaching pose is held.
+  const walkFrame=walkFrames?walkFrames[climbing&&cat.traverse.phase==='jump'?0:walkFrameIndex(gaitPhase,walkFrames.length)]:null;
+  const leap=walkMode&&leaping?traversePose(cat.traverse,presentation.progress??cat.traverse.progress,{bodyLength:w*.62,worldScale:this.cover.drawWidth}):null;
+  const yaw=walkFrame&&!quiet?travelYaw(cat.heading,sample.renderFlip??sample.flip,walkAway?walkSet.heading?.away:walkSet.heading?.toward):0;
   const light=courtyardLight(cat,this.nightMix,this.canopy?.sampleAt(cat.x,cat.y)||0);
   // The broad shadow is deliberately faint: the four small planted-paw shadows
   // below are what bind a walking cat to the paving. Height affects only real jumps.
@@ -150,6 +173,16 @@ export class CatRenderer {
   };
   const drawPose=(target,pose)=>{
    target.save();target.scale(pose.flip??sample.flip,1);
+   if(walkFrame){
+    // Shoulders dip a little onto each planted fore paw; the body eases toward where it is going.
+    const stepping=quiet||leap?.leap?0:1,bob=stepping*(.5-.5*Math.cos(gaitPhase*TAU*2))*w*.007,roll=stepping*Math.sin(gaitPhase*TAU)*.014;
+    const turn=yaw+roll+(leap?leap.rot:0),pivot=-h*.40;
+    target.translate(0,-bob);
+    if(turn){target.translate(0,pivot);target.rotate(turn);target.translate(0,-pivot);}
+    if(leap)target.scale(leap.sx,leap.sy);
+    measured=drawActionFrame(target,walkFrame,walkSet,w,act,time,{mesh:false});
+    target.restore();return measured;
+   }
    if(atlas&&pose.index>=0){
     const frame=atlas.frames[pose.index];target.translate((pose.lean||0)*w,-(pose.bob||0)*w);
     const hindSourceFrame=pose.index===4?atlas.frames[5]:null;
@@ -173,7 +206,7 @@ export class CatRenderer {
   c.drawImage(lit,0,0,side,side,p.x-ox/ratio,p.y-jump-oy/ratio,side/ratio,side/ratio);
   const flip=sample.renderFlip??sample.flip;this.bounds.set(cat.id,{x:p.x+(flip===1?measured.left:-measured.left-measured.width),y:p.y+measured.top-jump,w:measured.width,h:measured.height});
   if(presentation.opacity<.12)this.bounds.delete(cat.id);
-  this.drawnActions.set(cat.id,{action:sample.action,frame:atlas?(sample.renderIndex??sample.index):-1,flip,jump,poseSource:atlas&&sample.index>=0?'atlas':'original-portrait',status:entry?.actionStatus,surfaceId:cat.surfaceId||'ground',light,feeding,contacts:contacts.map(foot=>({...foot,worldX:cat.x+flip*foot.x/this.cover.drawWidth,worldY:cat.y+foot.y/this.cover.drawHeight}))});
+  this.drawnActions.set(cat.id,{action:sample.action,frame:walkFrame?walkFrame.walkIndex:atlas?(sample.renderIndex??sample.index):-1,flip,jump,walk:walkFrame?walkFrame.walk:null,gaitPhase:walkFrame?gaitPhase:null,yaw,leap:leap?cat.traverse.phase:null,poseSource:walkFrame?'walk-cycle':atlas&&sample.index>=0?'atlas':'original-portrait',status:entry?.actionStatus,surfaceId:cat.surfaceId||'ground',light,feeding,contacts:contacts.map(foot=>({...foot,worldX:cat.x+flip*foot.x/this.cover.drawWidth,worldY:cat.y+foot.y/this.cover.drawHeight}))});
   this.drawForeground({...cat,...presentation.point},jump);
   const label=({heart:'♡',relaxed:'～',curious:'· · ·'}[cat.expression]||cat.expression)||(cat.state==='sleep'?'z Z':cat.state==='rest'?'…':null);
   if(label){c.save();c.font=`${Math.max(12,Math.min(18,w*.16))}px -apple-system,sans-serif`;c.textAlign='center';c.fillStyle='#365340';c.shadowColor='#fbffe5';c.shadowBlur=5;c.fillText(label,p.x+w*.3,p.y+measured.top-8-jump);c.restore()}
@@ -243,5 +276,5 @@ export class CatRenderer {
  drawFireflies(env,options,time){drawCourtyardFireflies(this.ctx,this.cover,env,options,time)}
  drawDebug(){const c=this.ctx;c.save();c.fillStyle='#85e1b322';c.strokeStyle='#277654bb';for(const poly of WALKABLE_POLYGONS){c.beginPath();poly.forEach((p,i)=>{const q=this.point(p);i?c.lineTo(q.x,q.y):c.moveTo(q.x,q.y)});c.closePath();c.fill();c.stroke()}c.fillStyle='#ec76694a';for(const o of OBSTACLES){const p=this.point(o);c.beginPath();c.ellipse(p.x,p.y,o.rx*this.cover.drawWidth,o.ry*this.cover.drawHeight,0,0,TAU);c.fill()}c.restore()}
  stats(){return{pilot3D:this.pilotEnabled?(this.pilot?.stats()||{enabled:true,status:this.pilotError?'failed':'loading',error:this.pilotError}):{enabled:false},width:this.canvas.width,height:this.canvas.height,backgroundWidth:this.background?.naturalWidth||this.background?.width||0,backgroundHeight:this.background?.naturalHeight||this.background?.height||0,backgroundSize:[this.background?.naturalWidth||this.background?.width||0,this.background?.naturalHeight||this.background?.height||0],skinCount:this.skins.size,actionAtlases:[...this.skins.values()].filter(e=>e.atlas).length,missingActionCats:[...this.skins.entries()].filter(([,e])=>e.actionStatus==='missing'||e.actionStatus==='failed').map(([id])=>id),actions:[...this.drawnActions.entries()].map(([id,a])=>({id,...a}))}}
- destroy(){this.dead=true;this.pilot?.dispose();this.pilot=null;this.backgroundGeneration++;this.skins.clear();this.bounds.clear();this.animation.clear();this.drawnActions.clear();this.propSprites.clear();this.catBuffers.clear();this.catLightBuffer.width=this.catLightBuffer.height=0;this.litSprites=new WeakMap();this.poseBuffers={};this.background=null;this.previousBackground=null;this.canopy=null;this.previousCanopy=null;this.backgroundMatte=null;this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);this.bg.clearRect(0,0,this.bgCanvas.width,this.bgCanvas.height)}
+ destroy(){this.dead=true;this.pilot?.dispose();this.pilot=null;this.backgroundGeneration++;this.skins.clear();this.bounds.clear();this.animation.clear();this.gait.clear();this.drawnActions.clear();this.propSprites.clear();this.catBuffers.clear();this.catLightBuffer.width=this.catLightBuffer.height=0;this.litSprites=new WeakMap();this.poseBuffers={};this.background=null;this.previousBackground=null;this.canopy=null;this.previousCanopy=null;this.backgroundMatte=null;this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);this.bg.clearRect(0,0,this.bgCanvas.width,this.bgCanvas.height)}
 }

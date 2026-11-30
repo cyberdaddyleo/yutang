@@ -49,12 +49,25 @@ export function flightHeight(progress,arc,direction='up',style='jump'){
 // Mostly constant horizontal speed with a little ease: no hovering at either end.
 export function flightTravel(progress,style='jump'){const p=Math.max(0,Math.min(1,Number(progress)||0));return style==='stride'?p:p*.82+p*p*(3-2*p)*.18;}
 
-// The navigation simulation owns the takeoff, trajectory and landing. Render
-// that same point throughout the jump; hiding its middle used to look like a
-// teleport and also discarded the articulated crouch/landing poses.
+/** 0..1 across a whole crossing: the gather, the travel and the settle together. */
+export function traversalProgress(move){
+ if(!move)return 0;
+ const timing=TRAVERSAL_TIMING[move.style]||TRAVERSAL_TIMING.jump,jump=move.duration||timing.jump,total=timing.crouch+jump+timing.land;
+ const elapsed=Math.max(0,Number(move.elapsed)||0),done=move.phase==='crouch'?Math.min(timing.crouch,elapsed):move.phase==='jump'?timing.crouch+Math.min(jump,elapsed):timing.crouch+jump+Math.min(timing.land,elapsed);
+ return total>0?Math.max(0,Math.min(1,done/total)):1;
+}
+const surfaceStep=move=>!!move&&move.kind==='surface'&&move.style!=='stride'&&!!move.from&&!!move.to&&Number.isFinite(move.elapsed);
+
+// The navigation simulation owns the takeoff and landing points and the time a
+// crossing takes. A step between two painted surfaces is presented as one
+// continuous movement over that whole time (a cat walks a step, front paws
+// first), instead of a pause, a flight and another pause. The cat tree keeps
+// the simulated leap exactly.
 export function traversalPresentation(cat){
  const move=cat.traverse;
- return {point:cat,opacity:1,transition:!!move&&move.style!=='stride'};
+ if(!surfaceStep(move))return {point:cat,opacity:1,transition:!!move&&move.style!=='stride'};
+ const progress=traversalProgress(move),q=progress*progress*(3-2*progress);
+ return {point:{...cat,x:move.from.x+(move.to.x-move.from.x)*q,y:move.from.y+(move.to.y-move.from.y)*q},opacity:1,transition:true,progress};
 }
 
 // A transient "air" surface must not remove the painted basket rim. Use the
@@ -64,7 +77,13 @@ export function bedRimVisible(cat){
 }
 
 export function traversalLift(cat,worldScale){
- const height=Number(cat.traverse?.jumpHeight);
+ const move=cat.traverse;
+ if(surfaceStep(move)&&Number.isFinite(move.arc)){
+  // Stepping keeps the body low; only the basket rim needs the full rise.
+  const progress=traversalProgress(move),q=progress*progress*(3-2*progress);
+  return Math.min(.09,Math.max(0,move.arc)*(move.feature==='bed'?1:.45))*Math.sin(Math.PI*q)*worldScale;
+ }
+ const height=Number(move?.jumpHeight);
  return Number.isFinite(height)&&height>0?Math.min(.09,height)*worldScale:0;
 }
 

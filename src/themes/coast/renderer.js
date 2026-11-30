@@ -1,10 +1,13 @@
-import {CoastWater} from './water.js';
-import {COAST_ART} from './art.js';
+import {CoastWater,FIELD_W,FIELD_H} from './water.js';
+import {COAST_ART,LAGOON_ART} from './art.js';
+import {LagoonWater} from './lagoon.js';
+import {LagoonGL,lagoonGLSupported,lagoonGLForced} from './lagoon-gl.js';
+import {surfUniforms} from './lagoon-field.js';
 import {makeTerrainMaterials} from './terrain-material.js';
 import {makeRockHabitat} from './rock-habitat.js';
 import {RockContact} from './rock-contact.js';
 import {drawBottles} from './bottle-renderer.js';
-import {drawSurf} from './surf.js';
+import {drawSurf,surfState} from './surf.js';
 import {SPECIES,SPECIES_BY_ID,COAST_ASSETS,COAST_BACKGROUND} from './catalog.js';
 import {WORLD_WIDTH as W,WORLD_HEIGHT as H,ROCKS,DRY_ROCKS,POOL,waterBoundary,PAINTED_WATER_BOUNDARY,habitatAt,blockedAt,setRockHabitat} from './geometry.js';
 import {prepareAnimalSprite,animalDepth,spriteFrame,advanceAnimationPhase,concealed,concealmentPoint} from './animal-renderer.js';
@@ -19,12 +22,21 @@ const SAND_BACKGROUND=`${import.meta.env?.BASE_URL || '/'}assets/coast/coast-san
 
 /** Canvas view only. Game rules, clocks, RAF, persistence and rewards live outside. */
 export class CoastRenderer {
-  constructor(canvas,backgroundCanvas,{background=COAST_ART.terrain}={}){
+  constructor(canvas,backgroundCanvas,{background=COAST_ART.terrain,lagoon=true}={}){
     this.canvas=canvas;this.backgroundCanvas=backgroundCanvas;
     this.ctx=canvas.getContext('2d',{alpha:true});
     this.backgroundCtx=backgroundCanvas?.getContext('2d',{alpha:false});
     this.images=new Set();this.sprites=new Map();this.errors=[];this.disposed=false;
-    this.water=new CoastWater();
+    // v6 lagoon look: one bed plate (sand + reefs) seen through shader water.
+    // CoastWater stays the fallback for the legacy paintings.
+    this.lagoon=lagoon&&typeof DOMMatrix!=='undefined';
+    this.water=this.lagoon?new LagoonWater():new CoastWater();
+    this.plateImage=null;this.shader=null;this.fieldSent=-1;this.shaderLimit=1;this.shaderLoad=0;this.shaderClock=null;
+    if(this.lagoon&&lagoonGLSupported()){
+      this.shader=new LagoonGL({fieldWidth:FIELD_W,fieldHeight:FIELD_H});
+      if(!this.shader.ok){this.shader.destroy();this.shader=null;}
+    }
+
     this.rockContact=new RockContact();
     this.animalAnimations=new Map();this.animalWaterPath=null;this.animalWaterKey=-1;
     this.width=1;this.height=1;this.scale=1;this.cover=1;this.offsetX=0;this.offsetY=0;
@@ -40,11 +52,31 @@ export class CoastRenderer {
     this.baseURL=background;this.loadImage(background,image=>this.setBase(image,background),()=>{
       this.loadImage(COAST_ASSETS.original,image=>this.setBase(image,COAST_ASSETS.original));
     });
-    this.loadImage(COAST_ART.surface,image=>{this.surfaceImage=image;if(this.materialUpgrade)this.water.setSea(image)});
-    this.loadImage(COAST_ART.seabed,image=>{this.seabedImage=image});
+    if(this.lagoon){
+      this.loadImage(LAGOON_ART.bed,image=>{this.plateImage=image;this.shader?.setImage('bed',image);this.drawBackground()},()=>{this.lagoonFailed();});
+      if(this.shader)this.loadImage(LAGOON_ART.relief,image=>{this.shader?.setImage('relief',image)},()=>{this.shaderFailed();});
+    }else{
+      this.loadImage(COAST_ART.surface,image=>{this.surfaceImage=image;if(this.materialUpgrade)this.water.setSea(image)});
+      this.loadImage(COAST_ART.seabed,image=>{this.seabedImage=image});
+    }
     for(const species of SPECIES)this.loadImage(species.asset,image=>this.cacheSprite(species,image));
   }
 
+  shaderFailed(){
+    // No WebGL (or a lost context): the same bed stays, under the Canvas water.
+    if(!this.shader)return;this.shader.destroy();this.shader=null;this.fieldSent=-1;
+    if(this.lagoon&&!this.disposed&&this.water.shaderWater){this.water.shaderWater=false;this.water.lastKey=-1;this.water.lastTime=-1;}
+  }
+  lagoonFailed(){
+    // The bed plate is missing: return to the complete previous material set.
+    if(!this.lagoon||this.disposed)return;this.shaderFailed();this.lagoon=false;this.plateImage=null;this.seabedImage=null;
+    this.water.destroy();this.water=new CoastWater();this.water.materialUpgrade=this.materialUpgrade;
+    this.loadImage(COAST_ART.surface,image=>{this.surfaceImage=image;if(this.materialUpgrade)this.water.setSea(image)});
+    this.loadImage(COAST_ART.seabed,image=>{this.seabedImage=image});
+    if(this.materialUpgrade&&this.surfaceImage)this.water.setSea(this.surfaceImage);
+    this.rockContact.setSource(this.materialUpgrade?this.rockMaterial:this.baseCache,{dryMaterial:this.materialUpgrade});
+    this.drawBackground();
+  }
   loadImage(url,onload,onerror){
     const image=new Image();this.images.add(image);image.decoding='async';
     image.onload=()=>{image.onload=null;image.onerror=null;if(!this.disposed)onload(image);};
@@ -98,10 +130,48 @@ export class CoastRenderer {
     }
     this.drawBackground();
   }
+  /**
+   * The water must never make the scene stutter. On a slow GPU its resolution
+   * is reduced twice; if frames still crawl, the Canvas water takes over.
+   */
+  watchShader(now){
+    if(!this.shader||lagoonGLForced())return;
+    const gap=this.shaderClock===null?0:now-this.shaderClock;this.shaderClock=now;
+    if(gap<=0||gap>2500)return;                       // first frame, hidden window, debugger
+    this.shaderLoad=Math.max(0,this.shaderLoad+(gap>80?gap/80:-1));
+    if(this.shaderLoad<30)return;
+    this.shaderLoad=0;
+    if(this.shaderLimit>.5)this.shaderLimit*=.7;else this.shaderFailed();
+  }
+  /** Shader resolution follows the output, capped so 4K/5K panels stay cheap. */
+  sizeShader(quality){
+    if(!this.shader)return;
+    const cap=(quality==='low'?1280:1920)*this.shaderLimit,perWorld=Math.min(this.cover*this.scale,cap/W);
+    this.shader.resize(W*perWorld,H*perWorld);
+  }
+  shaderReady(){
+    if(!this.shader)return false;
+    if(this.shader.lost||!this.shader.ok){this.shaderFailed();return false;}
+    return this.shader.ready.bed&&this.shader.ready.relief;
+  }
+  drawShaderPass(ctx,pass,time,options={}){
+    if(this.fieldSent!==this.water.fieldVersion){this.shader.setField(this.water.fieldData);this.fieldSent=this.water.fieldVersion;}
+    const still=!!options.reducedMotion,level=this.level??0;
+    this.sizeShader(options.quality);
+    const layer=this.shader.render(pass,{time:still?0:time,sun:this.sunlight(options),quality:options.quality==='low'?0:1,
+      surf:surfUniforms([surfState(time,0,level,still),surfState(time,1,level,still)])});
+    if(!layer)return false;
+    ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(layer,0,0,W,H);ctx.restore();
+    return true;
+  }
   worldTransform(ctx){ctx.setTransform(this.scale*this.cover,0,0,this.scale*this.cover,this.offsetX*this.scale,this.offsetY*this.scale);}
   drawBackground(){
     const ctx=this.backgroundCtx;if(!ctx||this.disposed)return;
-    ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#a8d5ca';ctx.fillRect(0,0,this.backgroundCanvas.width,this.backgroundCanvas.height);
+    ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=this.lagoon?'#eadcbd':'#a8d5ca';ctx.fillRect(0,0,this.backgroundCanvas.width,this.backgroundCanvas.height);
+    if(this.lagoon){
+      if(this.plateImage){this.worldTransform(ctx);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(this.plateImage,0,0,W,H);}
+      return;
+    }
     if(this.baseCache){
       this.worldTransform(ctx);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(this.baseCache,0,0,W,H);
       this.drawDrySeabed(ctx);
@@ -116,6 +186,8 @@ export class CoastRenderer {
   }
   drawRockForeground(ctx){
     if(!this.baseCache)return;
+    // Lagoon reefs are part of the bed and lie beneath the water and swimmers.
+    if(this.lagoon)return;
     if(this.materialUpgrade&&this.rockMaterial){
       // Reuse the visible material alpha instead of the former polygon hulls:
       // fins, body and shadow all pass behind the exact same emergent rock.
@@ -136,15 +208,25 @@ export class CoastRenderer {
     this.floodKey=key;this.level=key/500;this.currentPath=linePath(waterBoundary(this.level),true);
   }
   drawSubmergedGround(ctx){
-    if(!this.materialUpgrade||!this.seabedImage)return;
+    if(this.lagoon||!this.materialUpgrade||!this.seabedImage)return;
     // Registered seabed detail is visible only beneath the moving water mask.
     // Dry sand stays clean. This is a flat colour layer, never new obstacles.
     ctx.save();ctx.clip(this.currentPath);ctx.globalAlpha=.72;
     ctx.drawImage(this.seabedImage,0,0,W,H);ctx.restore();
   }
   drawWater(ctx,level,time,reducedMotion){
+    if(this.lagoon){
+      // Switch the field between shader and Canvas optics only when it changes.
+      const shader=this.shaderReady();
+      if(this.water.shaderWater!==shader){this.water.shaderWater=shader;this.water.lastKey=-1;this.water.lastTime=-1;}
+    }
     this.updateFlood(level);this.water.update(level,this.wetPeak,time);
-    if(this.materialUpgrade){
+    if(this.lagoon){
+      // Body pass: refracted bed, caustics and depth colour. Without WebGL the
+      // Canvas depth colour covers the same bed.
+      if(!this.shaderReady()||!this.drawShaderPass(ctx,0,time,this.options))this.water.draw(ctx);
+      return;
+    }else if(this.materialUpgrade){
       this.drawSubmergedGround(ctx);
       this.water.draw(ctx);
       this.water.drawSea(ctx,this.currentPath,time,reducedMotion,.82);
@@ -172,6 +254,8 @@ export class CoastRenderer {
     ctx.restore();
   }
   drawFoam(ctx,level,time,reducedMotion){
+    // The shader's surface pass already carries swash, breakers and reef foam.
+    if(this.lagoon&&this.shaderReady())return;
     drawSurf(ctx,{level,time,reducedMotion,waterPath:this.currentPath});
   }
   drawSandDrawing(ctx,drawing){
@@ -241,7 +325,20 @@ export class CoastRenderer {
     }
     return true;
   }
+  sunlight(options={}){
+    const weather=options.weather||'sunny';
+    const light=weather==='stormy'?.22:weather==='rainy'?.35:weather==='snowy'?.5:weather==='cloudy'||weather==='foggy'?.58:1;
+    return options.night?light*.16:light;
+  }
   drawAnimalWaterVeil(ctx,time,options){
+    if(this.lagoon){
+      if(this.shaderReady()&&this.drawShaderPass(ctx,1,time,options))return;
+      // Canvas fallback: sunlight crosses seabed and swimmers alike.
+      const strength=this.sunlight(options),opts={reducedMotion:!!options.reducedMotion,strength,quality:options.quality};
+      this.water.drawSurface(ctx,this.currentPath,time,opts);
+      this.water.drawGlints(ctx,this.currentPath,time,opts);
+      return;
+    }
     if(this.materialUpgrade){
       // Split the same translucent surface around the swimmers. The final pass
       // carries moving ripples across their bodies; rocks and floating bottles
@@ -344,13 +441,16 @@ export class CoastRenderer {
   render(game,options={},time=0){
     if(this.disposed)return;
     const started=performance.now(),ctx=this.ctx,dt=this.lastTime===null?0:clamp(time-this.lastTime,0,.2);
-    this.lastTime=time;this.options=options;this.game=game;
+    this.lastTime=time;this.options=options;this.game=game;this.watchShader(started);
     const level=clamp(game.tide?.level||0);this.wetPeak=Math.max(level,this.wetPeak-dt/140);
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,this.canvas.width,this.canvas.height);this.worldTransform(ctx);
-    if(!this.backgroundCtx&&this.baseCache){ctx.drawImage(this.baseCache,0,0,W,H);this.drawDrySeabed(ctx);}
+    if(!this.backgroundCtx){
+      if(this.lagoon){if(this.plateImage)ctx.drawImage(this.plateImage,0,0,W,H);}
+      else if(this.baseCache){ctx.drawImage(this.baseCache,0,0,W,H);this.drawDrySeabed(ctx);}
+    }
     this.drawSandDrawing(ctx,game.sandDrawing);
     this.drawWater(ctx,level,time,!!options.reducedMotion);
-    if(this.rockMaterial)ctx.drawImage(this.rockMaterial,0,0,W,H);
+    if(!this.lagoon&&this.rockMaterial)ctx.drawImage(this.rockMaterial,0,0,W,H);
     if(this.animalWaterKey!==this.floodKey){
       this.animalWaterPath=new Path2D(this.currentPath);this.animalWaterPath.addPath(this.poolPath);this.animalWaterKey=this.floodKey;
     }
@@ -372,7 +472,7 @@ export class CoastRenderer {
     // New art shares its actual rock alpha with collision; the original fallback
     // painting retains its original polygons. Neither foreground covers sand.
     this.drawRockForeground(ctx);
-    this.rockContact.draw(ctx,this.water,this.currentPath,time,!!options.reducedMotion);
+    if(!this.lagoon)this.rockContact.draw(ctx,this.water,this.currentPath,time,!!options.reducedMotion);
     this.drawConcealment(ctx,game,time);
     if(options.debugHabitat){
       ctx.save();ctx.strokeStyle='rgba(241,98,80,.75)';ctx.lineWidth=1;ctx.stroke(this.rocksPath);
@@ -411,7 +511,8 @@ export class CoastRenderer {
     return hit;
   }
   getStats(){
-    return{theme:'coast',ready:this.ready,source:this.baseURL,sourceSize:this.sourceSize,sandSource:this.sandURL,sandSourceSize:this.sandSourceSize,
+    return{theme:'coast',ready:this.ready,lagoon:!!this.lagoon,lagoonReady:!!(this.lagoon&&this.plateImage),
+      shaderWater:!!(this.shader&&this.shader.usable),shaderSize:this.shader?[this.shader.canvas.width,this.shader.canvas.height]:null,shaderLimit:this.shaderLimit,shaderError:this.shader?.error||null,source:this.baseURL,sourceSize:this.sourceSize,sandSource:this.sandURL,sandSourceSize:this.sandSourceSize,
       backgroundSize:this.backgroundCanvas?[this.backgroundCanvas.width,this.backgroundCanvas.height]:[this.canvas.width,this.canvas.height],
       width:this.canvas.width,height:this.canvas.height,cssWidth:this.width,cssHeight:this.height,scale:this.scale,
       entityCount:this.entityCount,spriteCount:this.sprites.size,missingAssets:[...this.errors],
@@ -423,6 +524,7 @@ export class CoastRenderer {
     if(this.disposed)return;this.disposed=true;
     for(const image of this.images){image.onload=null;image.onerror=null;}
     this.water.destroy();
+    if(this.shader){this.shader.destroy();this.shader=null;}
     this.rockContact.destroy();
     if(this.rockMaterial)this.rockMaterial.width=1;
     this.rockMaterial=null;

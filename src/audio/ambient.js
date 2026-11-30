@@ -14,6 +14,8 @@ export function ambientMix(weather,season,night=false,theme='koi'){
   // The coast has its own quiet field recording; inactive water always has an explicit zero target.
   ocean=({rainy:.30,stormy:.28,snowy:.24,foggy:.32}[weather]??.4)*(night?.9:1);stream=0;wind=Math.min(wind,.07);
  }
+ // The tank stands indoors: only the thin trickle of its filter, whatever the weather outside.
+ if(theme==='tank')return {stream:night?.3:.36,ocean:0,rain:0,wind:0};
  const total=Math.max(1,stream+ocean+wind+rain);return {stream:stream/total,ocean:ocean/total,rain:rain/total,wind:wind/total};
 }
 export function ambientDescription(weather,season,theme='koi'){
@@ -22,6 +24,7 @@ export function ambientDescription(weather,season,theme='koi'){
   if(weather==='rainy')return '轻缓海浪，细雨落在海面';
   return '轻缓海浪，偶尔一阵海风';
  }
+ if(theme==='tank')return '缸里细细的流水声';
  if(weather==='stormy')return '柔和雨水，偶尔一阵风与远雷';
  if(weather==='rainy')return '柔和雨水，落在潺潺溪流间';
  if(weather==='snowy')return '远处细细流水，偶尔一阵轻风';

@@ -16,3 +16,6 @@ test-results/
 playwright-report/
 __pycache__/
 *.pyc
+
+# Hand-off packages exported for other tools (not part of the source)
+export-*/

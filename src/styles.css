@@ -97,3 +97,8 @@
 .cat-audio-status{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);margin:0 0 9px}.sound-volume-control input{max-width:none}.sound-volume-control output{min-width:34px;text-align:right;font-variant-numeric:tabular-nums;color:#e9f5db}.cat-sound-preview{padding:14px;border:1px solid var(--line);border-radius:12px;margin:17px 0}.cat-sound-preview>span{font-size:12px;color:#e2edd2}.cat-sound-preview>div{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.cat-sound-preview button{display:inline-flex;align-items:center;gap:6px;border:1px solid #d7ebcf38;border-radius:18px;padding:8px 10px;font-size:11px;min-height:34px}.cat-sound-preview small{display:block;font-size:11px;line-height:1.7;color:var(--muted);margin-top:10px}
 
 @media(max-width:560px){.theme-cats .scene-actions{gap:6px}.theme-cats .scene-actions>button{padding:9px 10px;gap:6px;letter-spacing:1px}.cat-sound-preview{padding:12px}}
+
+/* Six sceneries: three across on a desktop window, two on a narrow one. */
+.theme-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.theme-card{min-height:0}
+@media(max-width:640px){.theme-grid{grid-template-columns:1fr 1fr}}

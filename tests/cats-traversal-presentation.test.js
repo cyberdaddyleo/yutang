@@ -4,9 +4,11 @@ import {traversalPresentation,traversalLift,supportedTraversalPoint} from '../sr
 import {quadrupedCycle} from '../src/themes/cats/quadruped.js';
 import {paintedLimbWeight} from '../src/themes/cats/painted-gait.js';
 
-test('steps preserve the visible physical trajectory, lift and landing pose',()=>{
+// Surface steps are presented as one continuous walked movement (see
+// cats-walk-cycle.test.js); the cat-tree leap keeps the simulated flight.
+test('the cat-tree leap preserves the simulated trajectory, lift and landing pose',()=>{
  const from={x:.55,y:.30},to={x:.56,y:.24};
- for(const kind of ['surface','climb'])for(const direction of ['up','down'])for(const phase of ['crouch','jump','land'])for(let i=0;i<=20;i++){
+ for(const kind of ['climb'])for(const direction of ['up','down'])for(const phase of ['crouch','jump','land'])for(let i=0;i<=20;i++){
   const progress=i/20,cat={x:from.x+(to.x-from.x)*progress,y:from.y+(to.y-from.y)*progress,
    traverse:{kind,direction,style:kind==='surface'?'jump':'climb',from,to,phase,progress,jumpProgress:progress,jumpHeight:phase==='jump'?Math.sin(progress*Math.PI)*.04:0}};
   const pose=traversalPresentation(cat);
