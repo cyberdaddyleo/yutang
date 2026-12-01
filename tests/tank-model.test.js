@@ -123,9 +123,9 @@ test('the catalogue: everything named, sized and backed by a file',()=>{
   const t=THEMES.find(x=>x.id==='tank');assert.ok(t&&exists(t.image));assert.equal(THEMES.length,6);
 });
 
-test('the tank follows the app\'s day and season, and has its own quiet water sound',()=>{
-  assert.deepEqual(resolveTankEnvironment({},{night:true,season:'autumn'},{weather:'rainy'}),{night:true,season:'autumn',weather:'rainy'});
-  assert.deepEqual(resolveTankEnvironment({time:'day',season:'winter'},{night:true,season:'autumn'},{weather:'??'}),{night:true,season:'autumn',weather:'sunny'},'an old saved choice no longer overrides the app');
+test('the tank stays in daylight, follows the app\'s season, and has its own quiet water sound',()=>{
+  assert.deepEqual(resolveTankEnvironment({},{night:true,season:'autumn'},{weather:'rainy'}),{night:false,season:'autumn',weather:'rainy'},'the tank stays in daylight even at night');
+  assert.deepEqual(resolveTankEnvironment({time:'day',season:'winter'},{night:true,season:'autumn'},{weather:'??'}),{night:false,season:'autumn',weather:'sunny'},'an old saved choice no longer overrides the app');
   assert.deepEqual(resolveTankEnvironment({time:'night'},{},{}),{night:false,season:'spring',weather:'sunny'});
   for(const weather of ['sunny','rainy','stormy','snowy']){const mix=ambientMix(weather,'summer',false,'tank');assert.deepEqual([mix.ocean,mix.rain,mix.wind],[0,0,0]);assert.ok(mix.stream>.2&&mix.stream<.5)}
   assert.ok(ambientMix('sunny','summer',true,'tank').stream<ambientMix('sunny','summer',false,'tank').stream);
